@@ -56,14 +56,30 @@ const projectStatePath = projectDir
     createHash('sha256').update(path.normalize(projectDir)).digest('hex'))
   : null;
 
+// Fork: Claude Code hands every hook the session id on stdin, so each session keeps
+// its own mode (fork/README.md). A hook calls useSession() once it has parsed stdin;
+// from then on the per-folder file and the shared flag are neither read nor written.
+// "Off" is stored as the word, because a missing file means "no mode chosen yet".
+const isClaudeCode = !isCodex && !isCopilot && !isQoder && !isCodeBuddy && !isCursor;
+let sessionStatePath = null;
+
+function useSession(sessionId) {
+  // The id becomes a file name: accept only what cannot leave ponytail-modes/.
+  if (!isClaudeCode || typeof sessionId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) return false;
+  sessionStatePath = path.join(stateDir, 'ponytail-modes', 'session-' + sessionId);
+  return true;
+}
+
 // The shared flag is still written, for the statusline and project-less hosts.
 function setMode(mode) {
+  if (sessionStatePath) return writeModeFlag(sessionStatePath, mode);
   for (const file of [projectStatePath, statePath]) {
     if (file) writeModeFlag(file, mode);
   }
 }
 
 function clearMode() {
+  if (sessionStatePath) return writeModeFlag(sessionStatePath, 'off');
   for (const file of [projectStatePath, statePath]) {
     if (file) try { fs.unlinkSync(file); } catch (e) {}
   }
@@ -72,7 +88,7 @@ function clearMode() {
 // Live mode written by activate/mode-tracker. Absent flag = ponytail off.
 // Anything but a known mode counts as absent: callers echo it into the model's context.
 function readMode() {
-  return readModeFlag(projectStatePath || statePath);
+  return readModeFlag(sessionStatePath || projectStatePath || statePath);
 }
 
 // Cursor's always-on project rule (.cursor/rules/ponytail.mdc) already puts the
@@ -173,5 +189,6 @@ module.exports = {
   isQoder,
   readMode,
   setMode,
+  useSession,
   writeHookOutput,
 };

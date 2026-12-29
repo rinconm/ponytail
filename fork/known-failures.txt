@@ -1,0 +1,5 @@
+# Tests that already fail on the untouched upstream release on pc (2026-12-29, v5.4.0,
+# Claude Code 2.1.358). The gate fails on any failure not listed here. One name per line.
+the row takes bodyColumns only in the terminal, where a Button is as wide as its cells
+the details view has its line without empty rows, and off the terminal its columns share the row
+a resumed Windows session sends its old totals and both keys to the locked writer

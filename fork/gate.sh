@@ -10,8 +10,5 @@ for f in tests/*.test.js; do
     [ "$f" = tests/correctness.test.js ] && continue
     node --test "$f" >/dev/null 2>&1 || { echo "FAIL $f"; status=1; }
 done
-out="$("$claude" plugin test . 2>&1)" || true
-echo "$out" | grep -q ' pass$' || { echo "FAIL band tests did not run"; status=1; }
-new="$(echo "$out" | sed -n 's/^(fail) \(.*\) \[[0-9.]*ms\]$/\1/p' | grep -vxFf fork/known-failures.txt)"
-[ -z "$new" ] || { echo "FAIL band: $new"; status=1; }
+"$claude" plugin test . 2>&1 | sh fork/band-check.sh || status=1
 exit $status

@@ -67,6 +67,8 @@ function useSession(sessionId) {
   // The id becomes a file name: accept only what cannot leave ponytail-modes/.
   if (!isClaudeCode || typeof sessionId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) return false;
   sessionStatePath = path.join(stateDir, 'ponytail-modes', 'session-' + sessionId);
+  // A session in use must not look abandoned to pruneSessionModes, however old its last switch.
+  try { fs.utimesSync(sessionStatePath, new Date(), new Date()); } catch (e) {}
   return true;
 }
 

@@ -174,3 +174,14 @@ test('subagent matcher still works with a session', () => {
   assert.equal(w.subagent({ session_id: 'B', agent_type: 'general' }, matcher).stdout, '');
   assert.match(w.subagent({ session_id: 'B', agent_type: 'Explore' }, matcher).stdout, FULL);
 });
+
+test('a session in use is not pruned, however long ago its mode was set', () => {
+  const w = world('pruneactive');
+  w.start('A');
+  w.prompt('A', '/ponytail off');
+  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  fs.utimesSync(w.file('A'), old, old);
+  w.prompt('A', 'an ordinary prompt');
+  w.start('B');
+  assert.equal(w.mode('A'), 'off');
+});

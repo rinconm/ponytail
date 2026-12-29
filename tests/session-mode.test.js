@@ -142,3 +142,35 @@ test('old session files are pruned at startup', () => {
   assert.equal(w.mode('recent'), 'full');
   assert.deepEqual(w.folderFiles(), [folderFile], 'per-folder files are never pruned');
 });
+
+test('subagent follows its parent session', () => {
+  const w = world('subagent');
+  w.run('ponytail-activate.js', { source: 'startup' }); // per-folder file says full
+  w.start('A');
+  w.start('B');
+  w.prompt('A', '/ponytail off');
+  assert.equal(w.subagent({ session_id: 'A', agent_type: 'general-purpose' }).stdout, '');
+  assert.match(w.subagent({ session_id: 'B', agent_type: 'general-purpose' }).stdout, FULL);
+});
+
+test('subagent of a session with no file gets the default', () => {
+  const w = world('subagentfresh');
+  assert.match(w.subagent({ session_id: 'Z' }).stdout, FULL);
+  assert.equal(w.subagent({ session_id: 'Z' }, { PONYTAIL_DEFAULT_MODE: 'off' }).stdout, '');
+});
+
+test('subagent with no stdin payload uses the per-folder mode', () => {
+  const w = world('subagentnostdin');
+  assert.equal(w.subagent('').stdout, '', 'no per-folder file: off, as upstream');
+  w.run('ponytail-activate.js', { source: 'startup' });
+  assert.match(w.subagent('').stdout, FULL);
+  assert.match(w.subagent('not json').stdout, FULL);
+});
+
+test('subagent matcher still works with a session', () => {
+  const w = world('subagentmatcher');
+  w.start('B');
+  const matcher = { PONYTAIL_SUBAGENT_MATCHER: 'explore' };
+  assert.equal(w.subagent({ session_id: 'B', agent_type: 'general' }, matcher).stdout, '');
+  assert.match(w.subagent({ session_id: 'B', agent_type: 'Explore' }, matcher).stdout, FULL);
+});

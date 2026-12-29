@@ -872,3 +872,28 @@ test('a test run shows its count, and an edit in the project after it marks the 
   expect(await ui.find({ type: 'Text', text: /no test since change/ })).toBeDefined()
   await ui.unmount()
 })
+
+// Fork: the band shows its own session's mode, not the flag every session shares.
+for (const [own, shown] of [['off', 'off'], ['ultra', 'ultra'], [undefined, 'full']] as const) {
+  test(`band level is per session: session file ${own ?? 'missing'} shows ${shown}`, async ($, on) => {
+    mock.clock(on)
+    mock.store(on)
+    let session = 's1'
+    on('env.get', ($, e) => ({ value: e.name === 'HOME' ? '/home/u' : undefined }))
+    on('fs.read', ($, e, next) => {
+      if (e.path === '/home/u/.claude/.ponytail-active') return { value: 'full' }
+      if (e.path === '/home/u/.claude/ponytail-modes/session-s2' && own) return { value: own }
+      return next(e)
+    })
+    on('session.repo', () => ({ value: { root: '/repo/shop' } }) as never)
+    on('session.id', () => ({ value: session }))
+    on('command.run', () => {
+      session = 's2'
+      return { text: '' }
+    })
+    const ui = await $.ui.mount({ plugin: 'ponytail', surface: 'terminal', ...BAND })
+    await $.command.run({ command: 'clear', args: '' })
+    expect(await ui.find({ key: 'level', text: new RegExp(shown) })).toBeDefined()
+    await ui.unmount()
+  })
+}

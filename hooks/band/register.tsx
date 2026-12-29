@@ -99,16 +99,22 @@ async function bandHidden($: EngineInterface): Promise<boolean> {
   }
 }
 
-// The level ponytail's own hooks write. Absent flag = off.
-// shortcut: the shared flag the statusline reads, so two sessions in different repos show the last switch; read the per-project flag if that matters.
+// The level ponytail's own hooks write for this session (fork/README.md). No session file yet
+// (the first start hook has not run, or a host without session ids): the shared flag, absent = off.
 async function readLevel($: EngineInterface): Promise<string> {
   const dir = await claudeDir($)
-  try {
-    const level = (await $.fs.read(`${dir}/.ponytail-active`)).trim()
-    return LEVELS.includes(level) ? level : 'off'
-  } catch {
-    return 'off'
+  const session = await $.session.id().catch(() => '')
+  // The same test the hooks apply before they use an id as a file name.
+  const files = [...(/^[A-Za-z0-9_-]{1,128}$/.test(session) ? [`${dir}/ponytail-modes/session-${session}`] : []), `${dir}/.ponytail-active`]
+  for (const file of files) {
+    try {
+      const level = (await $.fs.read(file)).trim()
+      if (LEVELS.includes(level)) return level
+    } catch {
+      // Try the next file.
+    }
   }
+  return 'off'
 }
 
 // The same commands a person types, so ponytail's own skills and hooks stay the only logic.

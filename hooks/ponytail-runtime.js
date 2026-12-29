@@ -70,6 +70,20 @@ function useSession(sessionId) {
   return true;
 }
 
+// One small file per session would pile up for ever: drop those not touched for
+// maxAgeDays. Per-folder files (a hash, no "session-" prefix) are left alone.
+function pruneSessionModes(maxAgeDays) {
+  const dir = path.join(stateDir, 'ponytail-modes');
+  const cutoff = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (e) { return; }
+  for (const name of names) {
+    if (!name.startsWith('session-')) continue;
+    const file = path.join(dir, name);
+    try { if (fs.lstatSync(file).mtimeMs < cutoff) fs.unlinkSync(file); } catch (e) {}
+  }
+}
+
 // The shared flag is still written, for the statusline and project-less hosts.
 function setMode(mode) {
   if (sessionStatePath) return writeModeFlag(sessionStatePath, mode);
@@ -187,6 +201,7 @@ module.exports = {
   isCopilot,
   isCursor,
   isQoder,
+  pruneSessionModes,
   readMode,
   setMode,
   useSession,

@@ -71,3 +71,74 @@ test('bad session id falls back to the per-folder mode', () => {
     assert.equal(fs.existsSync(path.join(w.home, '.claude', 'x')), false);
   }
 });
+
+const FULL = /PONYTAIL MODE ACTIVE — level: full/;
+
+test('new session leaves others alone', () => {
+  const w = world('newsession');
+  w.start('A');
+  w.prompt('A', '/ponytail off');
+  assert.match(w.start('B').stdout, FULL);
+  assert.equal(w.mode('B'), 'full');
+  assert.equal(w.mode('A'), 'off');
+  // A new session whose default is off must not switch a running one off either.
+  w.prompt('A', '/ponytail ultra');
+  assert.equal(w.start('C', 'startup', { PONYTAIL_DEFAULT_MODE: 'off' }).stdout, '');
+  assert.equal(w.mode('C'), 'off');
+  assert.equal(w.mode('A'), 'ultra');
+});
+
+test('compact keeps own mode', () => {
+  const w = world('compact');
+  w.start('A');
+  w.start('B');
+  w.prompt('B', '/ponytail off');
+  assert.match(w.start('A', 'compact').stdout, FULL);
+  assert.equal(w.mode('A'), 'full');
+  assert.equal(w.start('B', 'compact').stdout, '');
+  assert.equal(w.mode('B'), 'off');
+});
+
+test('resume keeps own mode', () => {
+  const w = world('resume');
+  w.start('A');
+  w.prompt('A', 'stop ponytail');
+  assert.equal(w.start('A', 'resume').stdout, '', 'a session switched off stays off when resumed');
+  assert.equal(w.mode('A'), 'off');
+  w.prompt('A', '/ponytail ultra');
+  assert.match(w.start('A', 'resume').stdout, /PONYTAIL MODE ACTIVE — level: ultra/);
+});
+
+test('resume without a file gets the default', () => {
+  const w = world('resumefresh');
+  assert.match(w.start('C', 'resume').stdout, FULL);
+  assert.equal(w.mode('C'), 'full');
+  assert.match(w.start('D', 'compact').stdout, FULL);
+});
+
+test('clear resets to default', () => {
+  const w = world('clear');
+  w.start('A');
+  w.prompt('A', '/ponytail off');
+  assert.match(w.start('A', 'clear').stdout, FULL);
+  assert.equal(w.mode('A'), 'full');
+});
+
+test('old session files are pruned at startup', () => {
+  const w = world('prune');
+  w.start('old');
+  w.start('recent');
+  w.run('ponytail-activate.js', { source: 'startup' }); // no session id: writes the per-folder file
+  const [folderFile] = w.folderFiles();
+  const day = 24 * 60 * 60 * 1000;
+  const age = (file, days) => fs.utimesSync(file, new Date(Date.now() - days * day), new Date(Date.now() - days * day));
+  age(w.file('old'), 31);
+  age(w.file('recent'), 29);
+  age(path.join(w.modes, folderFile), 400);
+  w.start('A', 'compact');
+  assert.notEqual(w.mode('old'), null, 'only a startup prunes');
+  w.start('B');
+  assert.equal(w.mode('old'), null);
+  assert.equal(w.mode('recent'), 'full');
+  assert.deepEqual(w.folderFiles(), [folderFile], 'per-folder files are never pruned');
+});

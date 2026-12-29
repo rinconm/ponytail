@@ -20,8 +20,10 @@ const {
   isCodex,
   isCopilot,
   isCursor,
+  pruneSessionModes,
   readMode,
   setMode,
+  useSession,
   writeHookOutput,
 } = require('./ponytail-runtime');
 
@@ -184,11 +186,21 @@ function finish() {
   if (done) return;
   done = true;
   let source = '';
+  let inSession = false;
   try {
     // Strip UTF-8 BOM some shells prepend when piping (breaks JSON.parse)
-    source = JSON.parse(input.replace(/^\uFEFF/, '')).source;
+    const data = JSON.parse(input.replace(/^\uFEFF/, ''));
+    source = data.source;
+    inSession = useSession(data.session_id);
   } catch (e) {
     // No payload, or an unparseable one: treat it as a fresh session
+  }
+  if (inSession) {
+    // Fork: the mode is this session's own, so a resume keeps it like a compaction
+    // does. No file yet (a session older than the fork) means the default.
+    if (source !== 'compact' && source !== 'resume') pruneSessionModes(30);
+    activate(source === 'compact' || source === 'resume' ? (readMode() || getDefaultMode()) : getDefaultMode());
+    return;
   }
   activate(source === 'compact' ? (readMode() || 'off') : getDefaultMode());
 }
